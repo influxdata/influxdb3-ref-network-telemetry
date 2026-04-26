@@ -1,0 +1,9 @@
+<div class="banner banner-{{ status }}">
+  <span class="banner-label">FABRIC STATE</span>
+  <span class="banner-value">{{ status | upper }}</span>
+  {% if row %}
+  <span class="banner-detail">
+    spines {{ row.spines_up }}/8 · leaves {{ row.leaves_up }}/16 · BGP {{ row.bgp_up }}/128 up
+  </span>
+  {% endif %}
+</div>

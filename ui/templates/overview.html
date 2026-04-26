@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block main %}
+
+<div id="fabric-state"
+     hx-get="/partials/fabric_state"
+     hx-trigger="load, every {{ poll.kpi }}ms"
+     hx-swap="innerHTML"></div>
+
+<div id="kpi-row"
+     hx-get="/partials/kpi_row"
+     hx-trigger="load, every {{ poll.kpi }}ms"
+     hx-swap="innerHTML"></div>
+
+<section class="panel" id="throughput-panel"
+         data-throughput-poll-ms="{{ poll.throughput }}">
+  <header class="panel-header">
+    <h2>Fabric throughput (last 10 min)</h2>
+    <span class="panel-key">spine layer (solid blue) · leaf uplinks (dashed green) · leaf downlinks (dotted yellow)</span>
+  </header>
+  <div id="throughput-chart"></div>
+</section>
+
+<section class="panel" id="top-talkers-panel"
+         data-influx-url="{{ influx_public_url }}"
+         data-influx-token="{{ influx_token }}"
+         data-poll-ms="{{ poll.top_talkers }}">
+  <header class="panel-header">
+    <h2>Top-N talkers (last 5 min)</h2>
+    <span class="panel-badge">⚡ Processing Engine: <span id="talkers-latency">–</span> ms</span>
+  </header>
+  <div id="top-talkers-content">loading…</div>
+</section>
+
+<section class="panel" id="search-panel"
+         data-influx-url="{{ influx_public_url }}"
+         data-influx-db="{{ influx_db }}"
+         data-influx-token="{{ influx_token }}">
+  <header class="panel-header">
+    <h2>Source IP search</h2>
+    <span class="panel-badge">⚡ DVC SQL: <span id="search-latency">–</span> ms</span>
+  </header>
+  <input id="src-ip-search" type="text" placeholder="search by src_ip prefix… e.g. 10.4"
+         autocomplete="off" />
+  <div id="search-results"></div>
+</section>
+
+<section class="panel" id="detail-panel"
+         data-influx-url="{{ influx_public_url }}"
+         data-influx-token="{{ influx_token }}">
+  <header class="panel-header">
+    <h2>Selected IP detail</h2>
+    <span class="panel-badge">⚡ Processing Engine: <span id="detail-latency">–</span> ms</span>
+  </header>
+  <div id="detail-content" class="detail-empty">
+    Select a source IP from the search above to drill in.
+  </div>
+</section>
+
+<div id="anomalies"
+     hx-get="/partials/anomalies"
+     hx-trigger="load, every {{ poll.anomalies }}ms"
+     hx-swap="innerHTML"></div>
+{% endblock %}
