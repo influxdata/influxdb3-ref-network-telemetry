@@ -12,6 +12,7 @@ Run via: make scenario name=congestion_hotspot
 from __future__ import annotations
 
 import math
+import time
 
 from simulator.scenarios._base import announce, now_ns, open_writer, sleep
 
@@ -38,6 +39,30 @@ def _interface_line(in_bytes: int, out_bytes: int, in_pkts: int, out_pkts: int,
     )
 
 
+def _emit_at_util(writer, in_bytes: int, out_bytes: int, in_pkts: int,
+                  out_pkts: int, ecn_marked: float, pfc_pause: float,
+                  util: float, dt: float) -> tuple[int, int, int, int, float, float]:
+    """Advance counters by ``util * CAPACITY_BPS * dt`` and write one row.
+
+    Returns the updated counter tuple.
+    """
+    bytes_added = int(CAPACITY_BPS * util * dt / 8)
+    pkts_added = bytes_added // 1024
+    in_bytes += bytes_added
+    out_bytes += bytes_added
+    in_pkts += pkts_added
+    out_pkts += pkts_added
+    if util > 0.70:
+        ecn_marked += pkts_added * (util - 0.70) * 0.5
+    if util > 0.90:
+        pfc_pause += pkts_added * (util - 0.90) * 0.2
+    writer.write(_interface_line(
+        in_bytes, out_bytes, in_pkts, out_pkts, ecn_marked, pfc_pause, now_ns()
+    ))
+    writer.flush()
+    return in_bytes, out_bytes, in_pkts, out_pkts, ecn_marked, pfc_pause
+
+
 def main() -> None:
     writer = open_writer()
     in_bytes = 0
@@ -46,67 +71,56 @@ def main() -> None:
     out_pkts = 0
     ecn_marked = 0.0
     pfc_pause = 0.0
+    last_t = time.monotonic()
     try:
+        # Utilization is the per-direction load (what the detector compares
+        # against capacity_bps). So at 94% util, both in_bytes and out_bytes
+        # advance by 94% of capacity per second — and we scale by the actual
+        # wall-clock dt so the bps the detector observes lines up with util.
         announce(1, "baseline: 10s of nominal traffic on leaf-07/et-0/0/12 (~30%)")
         for _ in range(10):
-            bytes_per_sec = int(CAPACITY_BPS * 0.30 / 8)
-            in_bytes += bytes_per_sec // 2
-            out_bytes += bytes_per_sec // 2
-            in_pkts += (bytes_per_sec // 2) // 1024
-            out_pkts += (bytes_per_sec // 2) // 1024
-            writer.write(_interface_line(
-                in_bytes, out_bytes, in_pkts, out_pkts, ecn_marked, pfc_pause, now_ns()
-            ))
-            writer.flush()
             sleep(1)
+            now_t = time.monotonic()
+            dt = now_t - last_t
+            last_t = now_t
+            in_bytes, out_bytes, in_pkts, out_pkts, ecn_marked, pfc_pause = _emit_at_util(
+                writer, in_bytes, out_bytes, in_pkts, out_pkts,
+                ecn_marked, pfc_pause, 0.30, dt,
+            )
 
         announce(2, f"ramp utilization 30% → 94% over {RAMP_S}s")
         for i in range(RAMP_S):
-            util = 0.30 + (0.94 - 0.30) * (i + 1) / RAMP_S
-            bytes_per_sec = int(CAPACITY_BPS * util / 8)
-            pkts_per_sec = bytes_per_sec // 1024
-            in_bytes += bytes_per_sec // 2
-            out_bytes += bytes_per_sec // 2
-            in_pkts += pkts_per_sec // 2
-            out_pkts += pkts_per_sec // 2
-            if util > 0.70:
-                ecn_marked += pkts_per_sec * (util - 0.70) * 0.5
-            writer.write(_interface_line(
-                in_bytes, out_bytes, in_pkts, out_pkts, ecn_marked, pfc_pause, now_ns()
-            ))
-            writer.flush()
             sleep(1)
+            now_t = time.monotonic()
+            dt = now_t - last_t
+            last_t = now_t
+            util = 0.30 + (0.94 - 0.30) * (i + 1) / RAMP_S
+            in_bytes, out_bytes, in_pkts, out_pkts, ecn_marked, pfc_pause = _emit_at_util(
+                writer, in_bytes, out_bytes, in_pkts, out_pkts,
+                ecn_marked, pfc_pause, util, dt,
+            )
 
         announce(3, f"hold at 94% for {HOLD_S}s — anomaly detector should fire within 5s once 30s sustained")
         for _ in range(HOLD_S):
-            util = 0.94
-            bytes_per_sec = int(CAPACITY_BPS * util / 8)
-            pkts_per_sec = bytes_per_sec // 1024
-            in_bytes += bytes_per_sec // 2
-            out_bytes += bytes_per_sec // 2
-            in_pkts += pkts_per_sec // 2
-            out_pkts += pkts_per_sec // 2
-            ecn_marked += pkts_per_sec * (util - 0.70) * 0.5
-            pfc_pause += pkts_per_sec * (util - 0.90) * 0.2
-            writer.write(_interface_line(
-                in_bytes, out_bytes, in_pkts, out_pkts, ecn_marked, pfc_pause, now_ns()
-            ))
-            writer.flush()
             sleep(1)
+            now_t = time.monotonic()
+            dt = now_t - last_t
+            last_t = now_t
+            in_bytes, out_bytes, in_pkts, out_pkts, ecn_marked, pfc_pause = _emit_at_util(
+                writer, in_bytes, out_bytes, in_pkts, out_pkts,
+                ecn_marked, pfc_pause, 0.94, dt,
+            )
 
         announce(4, f"recovery: drop back to baseline; anomaly should clear within 5s")
         for _ in range(RECOVERY_S):
-            util = 0.30
-            bytes_per_sec = int(CAPACITY_BPS * util / 8)
-            in_bytes += bytes_per_sec // 2
-            out_bytes += bytes_per_sec // 2
-            in_pkts += (bytes_per_sec // 2) // 1024
-            out_pkts += (bytes_per_sec // 2) // 1024
-            writer.write(_interface_line(
-                in_bytes, out_bytes, in_pkts, out_pkts, ecn_marked, pfc_pause, now_ns()
-            ))
-            writer.flush()
             sleep(1)
+            now_t = time.monotonic()
+            dt = now_t - last_t
+            last_t = now_t
+            in_bytes, out_bytes, in_pkts, out_pkts, ecn_marked, pfc_pause = _emit_at_util(
+                writer, in_bytes, out_bytes, in_pkts, out_pkts,
+                ecn_marked, pfc_pause, 0.30, dt,
+            )
 
         announce(5, "DONE — verify: SELECT * FROM anomalies WHERE switch='leaf-07' AND interface='et-0/0/12' ORDER BY time DESC LIMIT 5")
     finally:

@@ -125,6 +125,29 @@ ensure_caches() {
         --database "${INFLUX_DB}" --table flow_records --columns dst_ip
 }
 
+ensure_plugin_packages() {
+    # The schedule plugins import httpx (via _writeback). The plugin venv
+    # ships empty, so install httpx on every node that runs plugins.
+    # nt-process: schedule plugins. nt-query: request plugins (no httpx
+    # dependency today, but keep parity for future plugin work).
+    local token
+    token=$(read_token_json "${TOKEN_FILE}")
+    for host in http://nt-process:8181 http://nt-query:8181; do
+        log "installing plugin packages on ${host}"
+        if out=$(influxdb3 install package httpx \
+            --host "${host}" --token "${token}" 2>&1); then
+            log "  → httpx installed on ${host}"
+        elif echo "$out" | grep -qiE "already (installed|satisfied)"; then
+            log "  → httpx already present on ${host}"
+        else
+            # Don't hard-fail — the package may already be present from
+            # a prior run and the CLI returns non-zero anyway. Surface
+            # the output so a real failure is visible in the init log.
+            log "  → install package output: $out"
+        fi
+    done
+}
+
 ensure_triggers() {
     log "registering processing-engine triggers"
 
@@ -166,6 +189,7 @@ main() {
     ensure_database
     ensure_tables
     ensure_caches
+    ensure_plugin_packages
     ensure_triggers
     log "initialization complete"
 }

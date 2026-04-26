@@ -16,10 +16,20 @@ Detected anomaly kinds:
 
 from __future__ import annotations
 
+import os
+import sys
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from _writeback import write_lines
+# The InfluxDB plugin runtime loads plugin files without putting their
+# directory on sys.path, so a sibling-module import like `_writeback`
+# fails by default. Inject the plugin dir (resolved from __file__ when
+# available, else the conventional /plugins mount) before importing.
+_PLUGIN_DIR = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else "/plugins"
+if _PLUGIN_DIR not in sys.path:
+    sys.path.insert(0, _PLUGIN_DIR)
+
+from _writeback import write_lines  # noqa: E402
 
 # (kind, switch, interface) -> last-emitted-time (datetime)
 _active_anomalies: dict[tuple[str, str, str], datetime] = {}
@@ -44,16 +54,33 @@ def _emit(t_ns: int, kind: str, severity: str, switch: str, interface: str,
 
 
 def _detect_high_util(influxdb3_local) -> list[tuple[str, str, float]]:
+    # Utilization := max(in_bps, out_bps) / capacity_bps. We compute bps by
+    # taking the per-sample delta of the cumulative byte counters, multiplied
+    # by 8 (bytes→bits), and dividing by the wall-clock seconds between
+    # samples (in nanoseconds, so divide by 1e9 first to get seconds).
+    # capacity_bps: 100 Gbps for spine and leaf-uplink (et-0/0/X), 25 Gbps
+    # for leaf-downlink (et-0/1/X).
     rows = influxdb3_local.query("""
-        SELECT switch, interface, MAX(in_bytes_rate / capacity_bps) AS max_util
+        SELECT switch, interface, MAX(util) AS max_util
         FROM (
           SELECT switch, interface,
-            (in_bytes - LAG(in_bytes) OVER (PARTITION BY switch, interface ORDER BY time)) AS in_bytes_rate,
-            CASE WHEN switch LIKE 'spine-%' OR interface LIKE 'et-0/0/%' THEN 100000000000 ELSE 25000000000 END AS capacity_bps
-          FROM interface_counters
-          WHERE time > now() - INTERVAL '30 seconds'
+            CASE WHEN dt_s > 0 THEN
+              GREATEST(
+                (in_bytes - prev_in_bytes) * 8.0 / dt_s,
+                (out_bytes - prev_out_bytes) * 8.0 / dt_s
+              ) / capacity_bps
+            ELSE 0 END AS util
+          FROM (
+            SELECT switch, interface, in_bytes, out_bytes,
+              LAG(in_bytes) OVER (PARTITION BY switch, interface ORDER BY time) AS prev_in_bytes,
+              LAG(out_bytes) OVER (PARTITION BY switch, interface ORDER BY time) AS prev_out_bytes,
+              EXTRACT(EPOCH FROM (time - LAG(time) OVER (PARTITION BY switch, interface ORDER BY time))) AS dt_s,
+              CASE WHEN switch LIKE 'spine-%' OR interface LIKE 'et-0/0/%' THEN 100000000000.0 ELSE 25000000000.0 END AS capacity_bps
+            FROM interface_counters
+            WHERE time > now() - INTERVAL '30 seconds'
+          )
         ) GROUP BY switch, interface
-        HAVING MAX(in_bytes_rate / capacity_bps) > 0.90
+        HAVING MAX(util) > 0.90
     """)
     out = []
     for r in rows:

@@ -18,7 +18,18 @@ any spine has all interfaces silent.
 
 from __future__ import annotations
 
-from _writeback import write_lines
+import os
+import sys
+
+# The InfluxDB plugin runtime loads plugin files without putting their
+# directory on sys.path, so a sibling-module import like `_writeback`
+# fails by default. Inject the plugin dir (resolved from __file__ when
+# available, else the conventional /plugins mount) before importing.
+_PLUGIN_DIR = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else "/plugins"
+if _PLUGIN_DIR not in sys.path:
+    sys.path.insert(0, _PLUGIN_DIR)
+
+from _writeback import write_lines  # noqa: E402
 
 
 def _interface_layer_query(layer_filter: str) -> str:
