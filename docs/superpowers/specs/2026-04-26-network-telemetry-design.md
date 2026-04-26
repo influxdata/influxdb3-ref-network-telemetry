@@ -73,13 +73,29 @@ Four ingest tables, two plugin-written tables.
 | `fabric_health` | site, layer | status (string), spines_up, leaves_up, bgp_up (i64), ingress_bps, egress_bps, p95_latency_us, ecn_pct (f64) | plugin (`schedule_fabric_health`) | **24 hours** |
 | `anomalies` | site, severity, kind, switch, interface | reason (string), value, started_at_ns (f64) | plugin (`schedule_anomaly_detector`) | none |
 
-### 3.1 Caches
+### 3.1 Table creation via the configure API (NEW PATTERN)
+
+`init.sh` creates the database and **explicitly creates each table** via the `POST /api/v3/configure/table` HTTP API (or the equivalent `influxdb3 create table` CLI command — both surface the same configure endpoint internally), passing the full tag set, field types, and any per-table options (e.g., `retention_period_24h` for `fabric_health`).
+
+This **replaces the sentinel-row pattern** that bess and iiot use (writing a `__init` row at timestamp 1ns to make the table exist so caches and triggers can reference it). The configure API is cleaner — no garbage rows leak into LVC/DVC reads, no `WHERE site <> '__init'` filter is needed in plugin or UI queries.
+
+Caches and triggers are created **after** the tables exist, in this order:
+
+1. `POST /api/v3/configure/database` — create database
+2. `POST /api/v3/configure/table` × 6 — create the six tables with their schemas (and `fabric_health` with retention)
+3. `POST /api/v3/configure/last_cache` — create LVC `bgp_session_last`
+4. `POST /api/v3/configure/distinct_cache` × 2 — create DVCs `src_ip_distinct` and `dst_ip_distinct`
+5. `POST /api/v3/configure/processing_engine_trigger` × 4 — register the four plugin triggers (or via `influxdb3 create trigger` CLI, equivalent)
+
+This pattern becomes a CONVENTIONS amendment for the portfolio: **prefer explicit table creation via the configure API over sentinel writes** for any repo whose init script needs tables to exist before caches/triggers reference them.
+
+### 3.2 Caches
 
 - **Last Value Cache** `bgp_session_last` on `bgp_sessions` keyed by `(site, switch, peer_switch)` — 128-row in-memory cache. Powers the BGP up-count in the fabric banner and is read by anomaly detection for fast "current session state" lookups.
 - **Distinct Value Cache** `src_ip_distinct` on `flow_records.src_ip` — powers the **typeahead** in the UI's source-IP search box. With ~5 k flow records/s, the underlying table grows fast; the DVC keeps prefix-search sub-millisecond regardless.
 - **Distinct Value Cache** `dst_ip_distinct` on `flow_records.dst_ip` — same pattern, available for future drill-down on destinations (not used by v1 UI).
 
-### 3.2 Retention
+### 3.3 Retention
 
 - **`fabric_health` — 24 hours.** This is the **exclusive teaching moment** for InfluxDB 3 Enterprise's per-table retention feature in this portfolio. Set at table-create time in `init.sh` (`influxdb3 update table fabric_health --retention-period 24h --database <db>` — or equivalent CLI). The schedule plugin writes one row every 5 s (~17 k rows/day), retention drops anything older. `ARCHITECTURE.md` calls this out and recommends typical production retention values for the other tables (raw counters 7–30 days; flow records 30–90 days depending on regulatory needs; anomalies indefinite).
 - All other tables: no retention in the demo. `ARCHITECTURE.md` discusses production guidance.
@@ -131,7 +147,7 @@ ui                                   — FastAPI; browser direct-fetches go to i
 scenarios (profile-gated, one-shot)
 ```
 
-All five InfluxDB nodes mount the same `influxdb-data` named volume at `/var/lib/influxdb3` (object store + catalog + token file). License validation happens once for the cluster — whichever node first validates marks the cluster licensed; the named volume preserves it across `make down`/`make up`.
+All five InfluxDB nodes mount the same `influxdb-data` named volume at `/var/lib/influxdb3` (object store + catalog + token file). **Sharing the disk location is what guarantees catalog consistency across the cluster** — every node sees the same object store and the same catalog, so writes from one ingest node are visible to the query node, the process node, and the second ingest node without any explicit coordination. License validation happens once for the cluster — whichever node first validates marks the cluster licensed; the named volume preserves it across `make down`/`make up`.
 
 Ports exposed to the host: `8181` (query node), `8182` (admin recovery on query node), `8080` (UI). Ingest, compact, and process nodes are reachable only from inside the compose network.
 
@@ -395,10 +411,11 @@ The plan's **final task** also amends the meta-repo's `CONVENTIONS.md` and the p
 
 ## 14. Open questions (to resolve during implementation)
 
-- **Exact `mode` flag values** — the spec assumes `ingest`, `query`, `compact`, `process,query`. The exact CLI flag spelling and any subtle flags (`--without-auth`, `--node-id` per node, `--cluster-id`) need verification against the current `influxdb:3-enterprise` image. If any mode doesn't exist as a separate flag, this turns into Phase 0 of the implementation plan (API surface verification) and may amend the spec.
-- **Per-table retention CLI syntax.** The spec assumes `influxdb3 update table <name> --retention-period 24h --database <db>`. Verify against the current image; document the actual command in `init.sh` and `CLI_EXAMPLES.md`.
-- **Schedule trigger `every:` format granularity.** Confirm `every:5s` is supported (vs minimum 1s, or 1m). If 5s isn't supported, fall back to the equivalent cron `*/5 * * * * *`. Document the actual minimum in CONVENTIONS.
+- **Exact `mode` flag values** — the spec assumes `ingest`, `query`, `compact`, and the combo `process,query` for the process node. The exact CLI flag spelling and any subtle flags (`--node-id` per node, `--cluster-id`) need verification against the current `influxdb:3-enterprise` image. Phase 0 of the implementation plan checks this first and amends the spec if reality differs.
+- **`/api/v3/configure/*` endpoint shapes.** The spec describes the intent (explicit table creation with retention, then caches, then triggers, all via the configure API) but the exact request bodies and endpoint paths need verification. Phase 0 confirms with `curl -X POST .../api/v3/configure/database` and similar against a running container; the implementation plan codifies the actual JSON shapes used.
+- **Schedule trigger `every:` format granularity.** Confirm `every:5s` is supported (vs minimum 1s, or 1m). If 5s isn't supported, fall back to the equivalent cron `*/5 * * * * *`. Document the actual minimum in the CONVENTIONS amendment.
 - **`influxdb3_local.query()` on a `process,query` node.** Verify that plugin queries work without an explicit endpoint — assumed to be local. If they require a target node, plugins fall back to httpx for reads as well.
-- **Two-ingest write distribution.** Verify the catalog is consistent when two ingest nodes both accept writes for the same database — InfluxDB 3 Enterprise's catalog is shared via the object store, but the consistency model under concurrent writes from two nodes may need explicit ordering or write-coordination. If it doesn't Just Work, the simulator can stick to one ingest at a time (still demonstrates the role separation; loses the round-robin demo).
 
-These are all "Phase 0" items in the implementation plan — checked first, with amendments captured before Phase 1 starts.
+**Catalog consistency under two ingest nodes** is no longer an open question — sharing the `influxdb-data` named volume across all five nodes makes them see the same object store and catalog. Concurrent writes from `nt-ingest-1` and `nt-ingest-2` are immediately visible to `nt-query` and `nt-process`. This is documented in §4.4.
+
+These remaining open questions are all "Phase 0" items in the implementation plan — checked first, with amendments captured before Phase 1 starts.
