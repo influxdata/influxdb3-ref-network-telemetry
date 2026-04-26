@@ -13,16 +13,27 @@ services:
     entrypoint: ["sh", "-c"]
     command:
       - |
-        if [ -s /var/lib/influxdb3/.nt-operator-token ]; then
-          echo "[bootstrap] admin token already exists, skipping"
-          exit 0
+        if [ ! -s /var/lib/influxdb3/.nt-operator-token ]; then
+          echo "[bootstrap] generating offline admin token"
+          influxdb3 create token --admin --offline \
+            --name nt-admin \
+            --output-file /var/lib/influxdb3/.nt-operator-token
+          chmod 600 /var/lib/influxdb3/.nt-operator-token
+          echo "[bootstrap] admin token written"
+        else
+          echo "[bootstrap] admin token already exists, skipping create"
         fi
-        echo "[bootstrap] generating offline admin token"
-        influxdb3 create token --admin --offline \
-          --name nt-admin \
-          --output-file /var/lib/influxdb3/.nt-operator-token
-        chmod 600 /var/lib/influxdb3/.nt-operator-token
-        echo "[bootstrap] admin token written"
+        # Also write a plain-text token alongside the JSON. Healthchecks
+        # read this so /health requests can include the bearer token —
+        # auth is required and 401 is no longer treated as "server is up"
+        # by the healthcheck logic in this version.
+        if [ ! -s /var/lib/influxdb3/.nt-token-plain ]; then
+          sed -n 's/.*"token"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' \
+              /var/lib/influxdb3/.nt-operator-token | head -n1 \
+              > /var/lib/influxdb3/.nt-token-plain
+          chmod 600 /var/lib/influxdb3/.nt-token-plain
+          echo "[bootstrap] plain-text token written"
+        fi
     restart: "no"
 
   # ── Ingest tier: 2 nodes, simulator round-robins, plugin write-back targets here ──
@@ -67,7 +78,7 @@ services:
       # location, otherwise the engine panics on second-boot.
       - ./plugins:/plugins:ro
     healthcheck:
-      test: ["CMD-SHELL", "curl -s --max-time 2 -o /dev/null http://127.0.0.1:8181/health && test -s /var/lib/influxdb3/.nt-operator-token"]
+      test: ["CMD-SHELL", "test -s /var/lib/influxdb3/.nt-token-plain && curl -s --max-time 2 -o /dev/null --fail -H \"Authorization: Bearer $$(cat /var/lib/influxdb3/.nt-token-plain)\" http://127.0.0.1:8181/health"]
       interval: 5s
       timeout: 3s
       retries: 120
@@ -103,7 +114,7 @@ services:
       - influxdb-data:/var/lib/influxdb3
       - ./plugins:/plugins:ro
     healthcheck:
-      test: ["CMD-SHELL", "curl -s --max-time 2 -o /dev/null http://127.0.0.1:8181/health && test -s /var/lib/influxdb3/.nt-operator-token"]
+      test: ["CMD-SHELL", "test -s /var/lib/influxdb3/.nt-token-plain && curl -s --max-time 2 -o /dev/null --fail -H \"Authorization: Bearer $$(cat /var/lib/influxdb3/.nt-token-plain)\" http://127.0.0.1:8181/health"]
       interval: 5s
       timeout: 3s
       retries: 120
@@ -143,7 +154,7 @@ services:
     ports:
       - "8181:8181"
     healthcheck:
-      test: ["CMD-SHELL", "curl -s --max-time 2 -o /dev/null http://127.0.0.1:8181/health && test -s /var/lib/influxdb3/.nt-operator-token"]
+      test: ["CMD-SHELL", "test -s /var/lib/influxdb3/.nt-token-plain && curl -s --max-time 2 -o /dev/null --fail -H \"Authorization: Bearer $$(cat /var/lib/influxdb3/.nt-token-plain)\" http://127.0.0.1:8181/health"]
       interval: 5s
       timeout: 3s
       retries: 120
@@ -181,7 +192,7 @@ services:
       - influxdb-data:/var/lib/influxdb3
       - ./plugins:/plugins:ro
     healthcheck:
-      test: ["CMD-SHELL", "curl -s --max-time 2 -o /dev/null http://127.0.0.1:8181/health && test -s /var/lib/influxdb3/.nt-operator-token"]
+      test: ["CMD-SHELL", "test -s /var/lib/influxdb3/.nt-token-plain && curl -s --max-time 2 -o /dev/null --fail -H \"Authorization: Bearer $$(cat /var/lib/influxdb3/.nt-token-plain)\" http://127.0.0.1:8181/health"]
       interval: 5s
       timeout: 3s
       retries: 120
@@ -227,7 +238,7 @@ services:
       - influxdb-data:/var/lib/influxdb3
       - ./plugins:/plugins:ro
     healthcheck:
-      test: ["CMD-SHELL", "curl -s --max-time 2 -o /dev/null http://127.0.0.1:8181/health && test -s /var/lib/influxdb3/.nt-operator-token"]
+      test: ["CMD-SHELL", "test -s /var/lib/influxdb3/.nt-token-plain && curl -s --max-time 2 -o /dev/null --fail -H \"Authorization: Bearer $$(cat /var/lib/influxdb3/.nt-token-plain)\" http://127.0.0.1:8181/health"]
       interval: 5s
       timeout: 3s
       retries: 120
