@@ -40,8 +40,8 @@ def _interface_layer_query(layer_filter: str) -> str:
           SUM(out_bytes) * 8.0 / 30.0 AS egress_bps
         FROM interface_counters
         WHERE time > now() - INTERVAL '30 seconds'
-          AND switch {('LIKE ' + repr('spine-%')) if layer_filter == 'spine' else ('LIKE ' + repr('leaf-%'))}
-          AND interface {('LIKE ' + repr('et-0/0/%')) if layer_filter in ('spine', 'leaf_uplink') else ('LIKE ' + repr('et-0/1/%'))}
+          AND switch {("LIKE " + repr("spine-%")) if layer_filter == "spine" else ("LIKE " + repr("leaf-%"))}
+          AND interface {("LIKE " + repr("et-0/0/%")) if layer_filter in ("spine", "leaf_uplink") else ("LIKE " + repr("et-0/1/%"))}
     """
 
 
@@ -56,17 +56,22 @@ def process_scheduled_call(influxdb3_local, call_time, args=None):
     site = "dc-east-1"
     # ── BGP up-count via LVC ──────────────────────────────────────
     bgp_rows = influxdb3_local.query(
-        "SELECT switch, peer_switch, state "
-        "FROM last_cache('bgp_sessions', 'bgp_session_last') "
+        "SELECT switch, peer_switch, state FROM last_cache('bgp_sessions', 'bgp_session_last') "
     )
     bgp_total = len(bgp_rows)
     bgp_up = sum(1 for r in bgp_rows if str(r.get("state", "")).strip('"') == "established")
     # Spines/leaves "up" derived from sessions: a switch is up if at least one
     # of its sessions is established (rough heuristic for the demo).
-    spines_up = len({str(r["peer_switch"]) for r in bgp_rows
-                     if str(r.get("state", "")).strip('"') == "established"})
-    leaves_up = len({str(r["switch"]) for r in bgp_rows
-                     if str(r.get("state", "")).strip('"') == "established"})
+    spines_up = len(
+        {
+            str(r["peer_switch"])
+            for r in bgp_rows
+            if str(r.get("state", "")).strip('"') == "established"
+        }
+    )
+    leaves_up = len(
+        {str(r["switch"]) for r in bgp_rows if str(r.get("state", "")).strip('"') == "established"}
+    )
 
     # ── Per-layer bps ─────────────────────────────────────────────
     spine_layer = influxdb3_local.query(_interface_layer_query("spine"))
@@ -132,7 +137,6 @@ def process_scheduled_call(influxdb3_local, call_time, args=None):
             f" {t_ns}"
         )
     influxdb3_local.info(
-        f"fabric_health: status={status} bgp_up={bgp_up}/{bgp_total} "
-        f"anomalies={active_anomalies}"
+        f"fabric_health: status={status} bgp_up={bgp_up}/{bgp_total} anomalies={active_anomalies}"
     )
     write_lines(lines)

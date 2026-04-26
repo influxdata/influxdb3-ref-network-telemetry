@@ -18,7 +18,6 @@ from pathlib import Path
 import httpx
 import pytest
 
-
 REPO_ROOT = Path(__file__).resolve().parents[1]
 INFLUX_URL = "http://127.0.0.1:8181"
 
@@ -41,8 +40,9 @@ def cluster_up() -> Iterator[None]:
     if not os.environ.get("INFLUXDB3_ENTERPRISE_EMAIL"):
         pytest.skip("INFLUXDB3_ENTERPRISE_EMAIL not set (CI must set it)")
 
-    subprocess.run(["docker", "compose", "up", "-d"],
-                   cwd=REPO_ROOT, check=True, capture_output=True)
+    subprocess.run(
+        ["docker", "compose", "up", "-d"], cwd=REPO_ROOT, check=True, capture_output=True
+    )
     try:
         deadline = time.time() + 240
         while time.time() < deadline:
@@ -59,8 +59,9 @@ def cluster_up() -> Iterator[None]:
         time.sleep(15)
         yield
     finally:
-        subprocess.run(["docker", "compose", "down"],
-                       cwd=REPO_ROOT, check=False, capture_output=True)
+        subprocess.run(
+            ["docker", "compose", "down"], cwd=REPO_ROOT, check=False, capture_output=True
+        )
 
 
 def _query(sql: str) -> list[dict]:
@@ -70,7 +71,8 @@ def _query(sql: str) -> list[dict]:
     r = httpx.post(
         f"{INFLUX_URL}/api/v3/query_sql",
         json={"db": "nt", "q": sql, "format": "json"},
-        headers=headers, timeout=10.0,
+        headers=headers,
+        timeout=10.0,
     )
     r.raise_for_status()
     return r.json() or []

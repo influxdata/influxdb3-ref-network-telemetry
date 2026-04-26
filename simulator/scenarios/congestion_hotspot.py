@@ -11,7 +11,6 @@ Run via: make scenario name=congestion_hotspot
 
 from __future__ import annotations
 
-import math
 import time
 
 from simulator.scenarios._base import announce, now_ns, open_writer, sleep
@@ -26,8 +25,15 @@ HOLD_S = 30
 RECOVERY_S = 5
 
 
-def _interface_line(in_bytes: int, out_bytes: int, in_pkts: int, out_pkts: int,
-                    ecn_marked: float, pfc_pause: float, t_ns: int) -> str:
+def _interface_line(
+    in_bytes: int,
+    out_bytes: int,
+    in_pkts: int,
+    out_pkts: int,
+    ecn_marked: float,
+    pfc_pause: float,
+    t_ns: int,
+) -> str:
     return (
         f"interface_counters,site={SITE},switch={SWITCH},interface={INTERFACE} "
         f"in_bytes={in_bytes}i,out_bytes={out_bytes}i,"
@@ -39,9 +45,17 @@ def _interface_line(in_bytes: int, out_bytes: int, in_pkts: int, out_pkts: int,
     )
 
 
-def _emit_at_util(writer, in_bytes: int, out_bytes: int, in_pkts: int,
-                  out_pkts: int, ecn_marked: float, pfc_pause: float,
-                  util: float, dt: float) -> tuple[int, int, int, int, float, float]:
+def _emit_at_util(
+    writer,
+    in_bytes: int,
+    out_bytes: int,
+    in_pkts: int,
+    out_pkts: int,
+    ecn_marked: float,
+    pfc_pause: float,
+    util: float,
+    dt: float,
+) -> tuple[int, int, int, int, float, float]:
     """Advance counters by ``util * CAPACITY_BPS * dt`` and write one row.
 
     Returns the updated counter tuple.
@@ -56,9 +70,9 @@ def _emit_at_util(writer, in_bytes: int, out_bytes: int, in_pkts: int,
         ecn_marked += pkts_added * (util - 0.70) * 0.5
     if util > 0.90:
         pfc_pause += pkts_added * (util - 0.90) * 0.2
-    writer.write(_interface_line(
-        in_bytes, out_bytes, in_pkts, out_pkts, ecn_marked, pfc_pause, now_ns()
-    ))
+    writer.write(
+        _interface_line(in_bytes, out_bytes, in_pkts, out_pkts, ecn_marked, pfc_pause, now_ns())
+    )
     writer.flush()
     return in_bytes, out_bytes, in_pkts, out_pkts, ecn_marked, pfc_pause
 
@@ -84,8 +98,15 @@ def main() -> None:
             dt = now_t - last_t
             last_t = now_t
             in_bytes, out_bytes, in_pkts, out_pkts, ecn_marked, pfc_pause = _emit_at_util(
-                writer, in_bytes, out_bytes, in_pkts, out_pkts,
-                ecn_marked, pfc_pause, 0.30, dt,
+                writer,
+                in_bytes,
+                out_bytes,
+                in_pkts,
+                out_pkts,
+                ecn_marked,
+                pfc_pause,
+                0.30,
+                dt,
             )
 
         announce(2, f"ramp utilization 30% → 94% over {RAMP_S}s")
@@ -96,33 +117,60 @@ def main() -> None:
             last_t = now_t
             util = 0.30 + (0.94 - 0.30) * (i + 1) / RAMP_S
             in_bytes, out_bytes, in_pkts, out_pkts, ecn_marked, pfc_pause = _emit_at_util(
-                writer, in_bytes, out_bytes, in_pkts, out_pkts,
-                ecn_marked, pfc_pause, util, dt,
+                writer,
+                in_bytes,
+                out_bytes,
+                in_pkts,
+                out_pkts,
+                ecn_marked,
+                pfc_pause,
+                util,
+                dt,
             )
 
-        announce(3, f"hold at 94% for {HOLD_S}s — anomaly detector should fire within 5s once 30s sustained")
+        announce(
+            3,
+            f"hold at 94% for {HOLD_S}s — anomaly detector should fire within 5s once 30s sustained",
+        )
         for _ in range(HOLD_S):
             sleep(1)
             now_t = time.monotonic()
             dt = now_t - last_t
             last_t = now_t
             in_bytes, out_bytes, in_pkts, out_pkts, ecn_marked, pfc_pause = _emit_at_util(
-                writer, in_bytes, out_bytes, in_pkts, out_pkts,
-                ecn_marked, pfc_pause, 0.94, dt,
+                writer,
+                in_bytes,
+                out_bytes,
+                in_pkts,
+                out_pkts,
+                ecn_marked,
+                pfc_pause,
+                0.94,
+                dt,
             )
 
-        announce(4, f"recovery: drop back to baseline; anomaly should clear within 5s")
+        announce(4, "recovery: drop back to baseline; anomaly should clear within 5s")
         for _ in range(RECOVERY_S):
             sleep(1)
             now_t = time.monotonic()
             dt = now_t - last_t
             last_t = now_t
             in_bytes, out_bytes, in_pkts, out_pkts, ecn_marked, pfc_pause = _emit_at_util(
-                writer, in_bytes, out_bytes, in_pkts, out_pkts,
-                ecn_marked, pfc_pause, 0.30, dt,
+                writer,
+                in_bytes,
+                out_bytes,
+                in_pkts,
+                out_pkts,
+                ecn_marked,
+                pfc_pause,
+                0.30,
+                dt,
             )
 
-        announce(5, "DONE — verify: SELECT * FROM anomalies WHERE switch='leaf-07' AND interface='et-0/0/12' ORDER BY time DESC LIMIT 5")
+        announce(
+            5,
+            "DONE — verify: SELECT * FROM anomalies WHERE switch='leaf-07' AND interface='et-0/0/12' ORDER BY time DESC LIMIT 5",
+        )
     finally:
         writer.flush()
 

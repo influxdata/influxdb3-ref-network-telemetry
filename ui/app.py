@@ -89,8 +89,9 @@ def overview(request: Request) -> HTMLResponse:
 def fabric_state(request: Request) -> HTMLResponse:
     rows = _query(queries.fabric_state_sql())
     if not rows:
-        return TEMPLATES.TemplateResponse(request, "partials/_fabric_state.html",
-                                           {"status": "unknown", "row": None})
+        return TEMPLATES.TemplateResponse(
+            request, "partials/_fabric_state.html", {"status": "unknown", "row": None}
+        )
     row = rows[0]
     return TEMPLATES.TemplateResponse(
         request,
@@ -125,5 +126,4 @@ def throughput() -> JSONResponse:
 @app.get("/partials/anomalies", response_class=HTMLResponse)
 def anomalies(request: Request) -> HTMLResponse:
     rows = _query(queries.anomalies_sql(window_minutes=5, limit=20))
-    return TEMPLATES.TemplateResponse(request, "partials/_anomalies.html",
-                                       {"anomalies": rows})
+    return TEMPLATES.TemplateResponse(request, "partials/_anomalies.html", {"anomalies": rows})

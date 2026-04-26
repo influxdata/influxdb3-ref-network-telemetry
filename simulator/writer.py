@@ -37,8 +37,7 @@ class InfluxDB3Writer:
         if not urls:
             raise ValueError("urls must contain at least one base URL")
         self._endpoints = [
-            f"{u.rstrip('/')}/api/v3/write_lp?db={database}&precision=nanosecond"
-            for u in urls
+            f"{u.rstrip('/')}/api/v3/write_lp?db={database}&precision=nanosecond" for u in urls
         ]
         self._token = token
         self._batch_size = batch_size

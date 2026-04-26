@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import subprocess
 import time
 
@@ -14,9 +13,20 @@ pytestmark = pytest.mark.scenario
 
 def test_typeahead_finds_burst_source_via_dvc(cluster_up, influx_query, repo_root):
     subprocess.run(
-        ["docker", "compose", "--profile", "scenarios", "run", "--rm",
-         "-e", "SCENARIO=east_west_burst", "scenarios"],
-        cwd=repo_root, check=True, capture_output=True,
+        [
+            "docker",
+            "compose",
+            "--profile",
+            "scenarios",
+            "run",
+            "--rm",
+            "-e",
+            "SCENARIO=east_west_burst",
+            "scenarios",
+        ],
+        cwd=repo_root,
+        check=True,
+        capture_output=True,
     )
     time.sleep(2)
     # Typeahead via the DVC TVF
@@ -31,9 +41,19 @@ def test_typeahead_finds_burst_source_via_dvc(cluster_up, influx_query, repo_roo
 def test_src_ip_detail_returns_payload_for_burst_source(cluster_up, repo_root):
     # Read token from the validated volume
     res = subprocess.run(
-        ["docker", "compose", "exec", "-T", "influxdb3-query",
-         "cat", "/var/lib/influxdb3/.nt-token-plain"],
-        cwd=repo_root, check=True, capture_output=True, text=True,
+        [
+            "docker",
+            "compose",
+            "exec",
+            "-T",
+            "influxdb3-query",
+            "cat",
+            "/var/lib/influxdb3/.nt-token-plain",
+        ],
+        cwd=repo_root,
+        check=True,
+        capture_output=True,
+        text=True,
     )
     token = res.stdout.strip()
     r = httpx.post(

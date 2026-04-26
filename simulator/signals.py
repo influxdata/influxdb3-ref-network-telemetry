@@ -18,7 +18,7 @@ import random
 from dataclasses import dataclass, field
 from typing import Literal
 
-from simulator.signals_base import jitter, random_walk
+from simulator.signals_base import jitter
 
 Role = Literal["spine", "leaf"]
 BGPState = Literal["established", "idle", "active", "connect", "openconfirm"]
@@ -36,12 +36,13 @@ def _tag_block(tags: dict[str, str]) -> str:
 # Interface counters (1 Hz per interface)
 # ---------------------------------------------------------------------------
 
+
 @dataclass
 class InterfaceCounters:
     site: str
     switch: str
     interface: str
-    capacity_bps: int        # e.g., 100Gbps = 100_000_000_000
+    capacity_bps: int  # e.g., 100Gbps = 100_000_000_000
     seed: int
     _utilization: float = field(init=False, default=0.30)
     _in_bytes: int = field(init=False, default=0)
@@ -89,9 +90,13 @@ class InterfaceCounters:
         if util > 0.90:
             self._pfc_pause += int(pkts_this_tick * (util - 0.90) * 0.2)
 
-        tags = _tag_block({
-            "site": self.site, "switch": self.switch, "interface": self.interface,
-        })
+        tags = _tag_block(
+            {
+                "site": self.site,
+                "switch": self.switch,
+                "interface": self.interface,
+            }
+        )
         fields = (
             f"in_bytes={self._in_bytes}i,out_bytes={self._out_bytes}i,"
             f"in_pkts={self._in_pkts}i,out_pkts={self._out_pkts}i,"
@@ -106,6 +111,7 @@ class InterfaceCounters:
 # ---------------------------------------------------------------------------
 # BGP sessions (1 Hz per session)
 # ---------------------------------------------------------------------------
+
 
 @dataclass
 class BGPSession:
@@ -136,13 +142,15 @@ class BGPSession:
             self._uptime_s += 1
         else:
             self._uptime_s = 0
-        tags = _tag_block({
-            "site": self.site, "switch": self.switch, "peer_switch": self.peer_switch,
-        })
+        tags = _tag_block(
+            {
+                "site": self.site,
+                "switch": self.switch,
+                "peer_switch": self.peer_switch,
+            }
+        )
         fields = (
-            f'state="{self._state}",'
-            f"prefixes_received={self._prefixes}i,"
-            f"uptime_s={self._uptime_s}i"
+            f'state="{self._state}",prefixes_received={self._prefixes}i,uptime_s={self._uptime_s}i'
         )
         return [f"bgp_sessions,{tags} {fields} {t_ns}"]
 
@@ -150,6 +158,7 @@ class BGPSession:
 # ---------------------------------------------------------------------------
 # Flow records (event-driven; sampled like sFlow 1:4096)
 # ---------------------------------------------------------------------------
+
 
 @dataclass
 class FlowRecord:
@@ -167,8 +176,7 @@ class FlowRecord:
         self._leaf_ips = []
         for li in range(16):
             base = ipaddress.ip_network(f"10.{li}.0.0/16")
-            ips = [str(base.network_address + 1 + self._rng.randint(0, 65000))
-                   for _ in range(100)]
+            ips = [str(base.network_address + 1 + self._rng.randint(0, 65000)) for _ in range(100)]
             self._leaf_ips.append(ips)
 
     def set_hot_source(self, src_ip: str, weight: float = 10.0) -> None:
@@ -191,24 +199,24 @@ class FlowRecord:
         bytes_ = self._rng.randint(64, 1500) * self._rng.randint(1, 100)
         packets = max(1, bytes_ // 1024)
         duration_ms = self._rng.uniform(0.1, 50.0)
-        tags = _tag_block({
-            "site": self.site,
-            "src_ip": src_ip,
-            "dst_ip": dst_ip,
-            "src_switch": f"leaf-{src_leaf_idx + 1:02d}",
-            "dst_switch": f"leaf-{dst_leaf_idx + 1:02d}",
-            "vrf": "default",
-        })
-        fields = (
-            f"bytes={bytes_}i,packets={packets}i,"
-            f"duration_ms={duration_ms:.3f}"
+        tags = _tag_block(
+            {
+                "site": self.site,
+                "src_ip": src_ip,
+                "dst_ip": dst_ip,
+                "src_switch": f"leaf-{src_leaf_idx + 1:02d}",
+                "dst_switch": f"leaf-{dst_leaf_idx + 1:02d}",
+                "vrf": "default",
+            }
         )
+        fields = f"bytes={bytes_}i,packets={packets}i,duration_ms={duration_ms:.3f}"
         return [f"flow_records,{tags} {fields} {t_ns}"]
 
 
 # ---------------------------------------------------------------------------
 # Latency probes (1 Hz per pair)
 # ---------------------------------------------------------------------------
+
 
 @dataclass
 class LatencyProbe:
@@ -227,17 +235,20 @@ class LatencyProbe:
 
     def tick(self, t_seconds: float, t_ns: int) -> list[str]:
         rtt = max(1.0, self._baseline_us + self._noise(t_seconds))
-        tags = _tag_block({
-            "site": self.site,
-            "src_switch": self.src_switch,
-            "dst_switch": self.dst_switch,
-        })
+        tags = _tag_block(
+            {
+                "site": self.site,
+                "src_switch": self.src_switch,
+                "dst_switch": self.dst_switch,
+            }
+        )
         return [f"latency_probes,{tags} rtt_us={rtt:.3f} {t_ns}"]
 
 
 # ---------------------------------------------------------------------------
 # Aggregates
 # ---------------------------------------------------------------------------
+
 
 @dataclass
 class Switch:
@@ -280,7 +291,11 @@ class Fabric:
 
 
 def build_fabric(
-    site: str, spines: int, leaves: int, servers_per_leaf: int, seed: int,
+    site: str,
+    spines: int,
+    leaves: int,
+    servers_per_leaf: int,
+    seed: int,
 ) -> Fabric:
     switches: list[Switch] = []
     interfaces: list[InterfaceCounters] = []
@@ -296,47 +311,67 @@ def build_fabric(
     for spine in [s for s in switches if s.role == "spine"]:
         for j in range(1, leaves + 1):
             iface = f"et-0/0/{j}"
-            interfaces.append(InterfaceCounters(
-                site=site, switch=spine.name, interface=iface,
-                capacity_bps=100_000_000_000,
-                seed=seed + hash((spine.name, iface)) % 100_000,
-            ))
+            interfaces.append(
+                InterfaceCounters(
+                    site=site,
+                    switch=spine.name,
+                    interface=iface,
+                    capacity_bps=100_000_000_000,
+                    seed=seed + hash((spine.name, iface)) % 100_000,
+                )
+            )
 
     # Leaf-side spine uplinks + server downlinks
     for leaf in [s for s in switches if s.role == "leaf"]:
         for i in range(1, spines + 1):
             iface = f"et-0/0/{i}"  # uplink to spine-i
-            interfaces.append(InterfaceCounters(
-                site=site, switch=leaf.name, interface=iface,
-                capacity_bps=100_000_000_000,
-                seed=seed + hash((leaf.name, iface)) % 100_000,
-            ))
+            interfaces.append(
+                InterfaceCounters(
+                    site=site,
+                    switch=leaf.name,
+                    interface=iface,
+                    capacity_bps=100_000_000_000,
+                    seed=seed + hash((leaf.name, iface)) % 100_000,
+                )
+            )
         for k in range(1, servers_per_leaf + 1):
             iface = f"et-0/1/{k}"  # server downlink
-            interfaces.append(InterfaceCounters(
-                site=site, switch=leaf.name, interface=iface,
-                capacity_bps=25_000_000_000,
-                seed=seed + hash((leaf.name, iface)) % 100_000,
-            ))
+            interfaces.append(
+                InterfaceCounters(
+                    site=site,
+                    switch=leaf.name,
+                    interface=iface,
+                    capacity_bps=25_000_000_000,
+                    seed=seed + hash((leaf.name, iface)) % 100_000,
+                )
+            )
 
     # Full-mesh BGP: each leaf to every spine
     for leaf in [s for s in switches if s.role == "leaf"]:
         for spine in [s for s in switches if s.role == "spine"]:
-            bgp_sessions.append(BGPSession(
-                site=site, switch=leaf.name, peer_switch=spine.name,
-                seed=seed + hash((leaf.name, spine.name)) % 100_000,
-            ))
+            bgp_sessions.append(
+                BGPSession(
+                    site=site,
+                    switch=leaf.name,
+                    peer_switch=spine.name,
+                    seed=seed + hash((leaf.name, spine.name)) % 100_000,
+                )
+            )
 
     # Latency probes: spine pairs (28) + leaf pairs sampled (36) = 64
     spine_names = [s.name for s in switches if s.role == "spine"]
     leaf_names = [s.name for s in switches if s.role == "leaf"]
     pair_count = 0
     for i, a in enumerate(spine_names):
-        for b in spine_names[i + 1:]:
-            latency_probes.append(LatencyProbe(
-                site=site, src_switch=a, dst_switch=b,
-                seed=seed + hash((a, b)) % 100_000,
-            ))
+        for b in spine_names[i + 1 :]:
+            latency_probes.append(
+                LatencyProbe(
+                    site=site,
+                    src_switch=a,
+                    dst_switch=b,
+                    seed=seed + hash((a, b)) % 100_000,
+                )
+            )
             pair_count += 1
     leaf_rng = random.Random(seed + 999)
     leaf_pairs_seen: set[tuple[str, str]] = set()
@@ -346,10 +381,14 @@ def build_fabric(
         if a >= b or (a, b) in leaf_pairs_seen:
             continue
         leaf_pairs_seen.add((a, b))
-        latency_probes.append(LatencyProbe(
-            site=site, src_switch=a, dst_switch=b,
-            seed=seed + hash((a, b)) % 100_000,
-        ))
+        latency_probes.append(
+            LatencyProbe(
+                site=site,
+                src_switch=a,
+                dst_switch=b,
+                seed=seed + hash((a, b)) % 100_000,
+            )
+        )
         pair_count += 1
 
     flow_record_emitter = FlowRecord(site=site, seed=seed + 7777)

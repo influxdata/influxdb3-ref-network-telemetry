@@ -6,7 +6,6 @@ import ipaddress
 
 from simulator.signals import (
     BGPSession,
-    Fabric,
     FlowRecord,
     InterfaceCounters,
     LatencyProbe,
@@ -36,8 +35,11 @@ def _parse_line(lp: str) -> tuple[str, dict[str, str], dict[str, str], int]:
 
 def test_interface_counters_emits_one_line_per_tick():
     ic = InterfaceCounters(
-        site="dc-east-1", switch="leaf-01", interface="et-0/0/1",
-        capacity_bps=100_000_000_000, seed=1,
+        site="dc-east-1",
+        switch="leaf-01",
+        interface="et-0/0/1",
+        capacity_bps=100_000_000_000,
+        seed=1,
     )
     lines = ic.tick(t_seconds=0.0, t_ns=1_000_000_000)
     assert len(lines) == 1
@@ -52,8 +54,11 @@ def test_interface_counters_emits_one_line_per_tick():
 
 def test_interface_counters_can_be_overdriven_to_high_utilization():
     ic = InterfaceCounters(
-        site="dc-east-1", switch="leaf-07", interface="et-0/0/12",
-        capacity_bps=100_000_000_000, seed=1,
+        site="dc-east-1",
+        switch="leaf-07",
+        interface="et-0/0/12",
+        capacity_bps=100_000_000_000,
+        seed=1,
     )
     ic.set_utilization(0.94)
     samples = []

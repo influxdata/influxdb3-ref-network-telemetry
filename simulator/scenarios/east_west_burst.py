@@ -22,16 +22,17 @@ EXTRA_FLOWS_PER_SEC = 200  # on top of the simulator's nominal ~5000/s
 
 # A small set of destination IPs across other leaves for variety.
 DESTINATIONS = [
-    ("10.0.1.5",  "leaf-01"),
+    ("10.0.1.5", "leaf-01"),
     ("10.1.4.13", "leaf-02"),
     ("10.7.2.91", "leaf-08"),
-    ("10.12.0.42","leaf-13"),
-    ("10.3.9.7",  "leaf-04"),
+    ("10.12.0.42", "leaf-13"),
+    ("10.3.9.7", "leaf-04"),
 ]
 
 
-def _flow_line(dst_ip: str, dst_switch: str, bytes_: int, packets: int,
-               duration_ms: float, t_ns: int) -> str:
+def _flow_line(
+    dst_ip: str, dst_switch: str, bytes_: int, packets: int, duration_ms: float, t_ns: int
+) -> str:
     return (
         f"flow_records,site={SITE},src_ip={HOT_SRC_IP},dst_ip={dst_ip},"
         f"src_switch={HOT_SRC_LEAF},dst_switch={dst_switch},vrf=default "
@@ -53,15 +54,18 @@ def main() -> None:
                 bytes_ = rng.randint(1024, 1500) * rng.randint(50, 200)  # large bursts
                 packets = max(1, bytes_ // 1024)
                 duration_ms = rng.uniform(1.0, 30.0)
-                writer.write(_flow_line(
-                    dst_ip, dst_switch, bytes_, packets, duration_ms, now_ns()
-                ))
+                writer.write(_flow_line(dst_ip, dst_switch, bytes_, packets, duration_ms, now_ns()))
             writer.flush()
             if sec % 5 == 0:
-                announce(3, f"  t={sec}s — {EXTRA_FLOWS_PER_SEC * (sec + 1)} extra flows from {HOT_SRC_IP} so far")
+                announce(
+                    3,
+                    f"  t={sec}s — {EXTRA_FLOWS_PER_SEC * (sec + 1)} extra flows from {HOT_SRC_IP} so far",
+                )
             sleep(1)
 
-        announce(4, f"DONE — verify: typeahead '10.4' returns {HOT_SRC_IP}; detail panel shows the spike")
+        announce(
+            4, f"DONE — verify: typeahead '10.4' returns {HOT_SRC_IP}; detail panel shows the spike"
+        )
     finally:
         writer.flush()
 

@@ -43,8 +43,16 @@ class AnomalyKey:
     interface: str  # may be the peer_switch for bgp_flap
 
 
-def _emit(t_ns: int, kind: str, severity: str, switch: str, interface: str,
-          reason: str, value: float, started_at_ns: int) -> str:
+def _emit(
+    t_ns: int,
+    kind: str,
+    severity: str,
+    switch: str,
+    interface: str,
+    reason: str,
+    value: float,
+    started_at_ns: int,
+) -> str:
     return (
         f"anomalies,site=dc-east-1,severity={severity},kind={kind},"
         f"switch={switch},interface={interface} "
@@ -163,19 +171,23 @@ def process_scheduled_call(influxdb3_local, call_time, args=None):
 
     for switch, interface, util in _detect_high_util(influxdb3_local):
         detected[AnomalyKey("high_util", switch, interface)] = (
-            f"util={util:.2f}", util,
+            f"util={util:.2f}",
+            util,
         )
     for switch, peer, flaps in _detect_bgp_flap(influxdb3_local):
         detected[AnomalyKey("bgp_flap", switch, peer)] = (
-            f"flaps={flaps}/min", float(flaps),
+            f"flaps={flaps}/min",
+            float(flaps),
         )
     for switch, interface, z in _detect_error_spike(influxdb3_local):
         detected[AnomalyKey("error_spike", switch, interface)] = (
-            f"z_score={z:.2f}", z,
+            f"z_score={z:.2f}",
+            z,
         )
     for leaf, sibling, imb in _detect_ecmp_imbalance(influxdb3_local):
         detected[AnomalyKey("ecmp_imbalance", leaf, sibling)] = (
-            f"imbalance={imb:.2f}", imb,
+            f"imbalance={imb:.2f}",
+            imb,
         )
 
     t_ns = int(call_time.timestamp() * 1_000_000_000)
@@ -187,10 +199,18 @@ def process_scheduled_call(influxdb3_local, call_time, args=None):
         if last_emit is None or call_time - last_emit >= HEARTBEAT_INTERVAL:
             severity = "critical" if key.kind in ("high_util", "bgp_flap") else "warning"
             started_ns = t_ns if last_emit is None else int(last_emit.timestamp() * 1e9)
-            lines.append(_emit(
-                t_ns, key.kind, severity, key.switch, key.interface,
-                reason, value, started_ns,
-            ))
+            lines.append(
+                _emit(
+                    t_ns,
+                    key.kind,
+                    severity,
+                    key.switch,
+                    key.interface,
+                    reason,
+                    value,
+                    started_ns,
+                )
+            )
             _active_anomalies[(key.kind, key.switch, key.interface)] = call_time
 
     # Cleared anomalies

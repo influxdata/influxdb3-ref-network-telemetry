@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import json
 import os
-from typing import Iterable
+from collections.abc import Iterable
 
 import httpx
 
@@ -41,8 +41,7 @@ def _read_token() -> str:
 _TOKEN = _read_token() if os.path.exists(_TOKEN_FILE) else ""
 
 _ENDPOINTS = [
-    f"{u.rstrip('/')}/api/v3/write_lp?db={_DB}&precision=nanosecond"
-    for u in _INGEST_URLS
+    f"{u.rstrip('/')}/api/v3/write_lp?db={_DB}&precision=nanosecond" for u in _INGEST_URLS
 ]
 
 _next_idx = 0

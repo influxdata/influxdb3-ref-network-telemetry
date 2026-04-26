@@ -24,7 +24,10 @@ def test_writer_batches_lines_until_flush():
     t = _RecordingTransport()
     w = InfluxDB3Writer(
         urls=["http://ingest-1:8181", "http://ingest-2:8181"],
-        database="nt", token="tok", batch_size=3, transport=t,
+        database="nt",
+        token="tok",
+        batch_size=3,
+        transport=t,
     )
     w.write("m1,t=1 v=1 1")
     w.write("m1,t=1 v=2 2")
@@ -37,7 +40,10 @@ def test_writer_round_robins_across_urls():
     t = _RecordingTransport()
     w = InfluxDB3Writer(
         urls=["http://ingest-1:8181", "http://ingest-2:8181"],
-        database="nt", token="tok", batch_size=1, transport=t,
+        database="nt",
+        token="tok",
+        batch_size=1,
+        transport=t,
     )
     w.write("m1,t=1 v=1 1")
     w.write("m1,t=1 v=2 2")
@@ -51,12 +57,17 @@ def test_writer_round_robins_across_urls():
 
 
 def test_writer_falls_back_on_connection_error():
-    t = _RecordingTransport(fail_urls={
-        "http://ingest-1:8181/api/v3/write_lp?db=nt&precision=nanosecond",
-    })
+    t = _RecordingTransport(
+        fail_urls={
+            "http://ingest-1:8181/api/v3/write_lp?db=nt&precision=nanosecond",
+        }
+    )
     w = InfluxDB3Writer(
         urls=["http://ingest-1:8181", "http://ingest-2:8181"],
-        database="nt", token="tok", batch_size=1, transport=t,
+        database="nt",
+        token="tok",
+        batch_size=1,
+        transport=t,
     )
     w.write("m1,t=1 v=1 1")
     # First call to ingest-1 fails, fallback succeeds on ingest-2
@@ -66,13 +77,18 @@ def test_writer_falls_back_on_connection_error():
 
 
 def test_writer_raises_when_both_targets_fail():
-    t = _RecordingTransport(fail_urls={
-        "http://ingest-1:8181/api/v3/write_lp?db=nt&precision=nanosecond",
-        "http://ingest-2:8181/api/v3/write_lp?db=nt&precision=nanosecond",
-    })
+    t = _RecordingTransport(
+        fail_urls={
+            "http://ingest-1:8181/api/v3/write_lp?db=nt&precision=nanosecond",
+            "http://ingest-2:8181/api/v3/write_lp?db=nt&precision=nanosecond",
+        }
+    )
     w = InfluxDB3Writer(
         urls=["http://ingest-1:8181", "http://ingest-2:8181"],
-        database="nt", token="tok", batch_size=1, transport=t,
+        database="nt",
+        token="tok",
+        batch_size=1,
+        transport=t,
     )
     with pytest.raises(ConnectionError):
         w.write("m1,t=1 v=1 1")
@@ -82,7 +98,10 @@ def test_writer_flush_is_noop_when_empty():
     t = _RecordingTransport()
     w = InfluxDB3Writer(
         urls=["http://ingest-1:8181"],
-        database="nt", token="tok", batch_size=10, transport=t,
+        database="nt",
+        token="tok",
+        batch_size=10,
+        transport=t,
     )
     w.flush()
     assert t.calls == []

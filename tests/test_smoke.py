@@ -28,7 +28,9 @@ def stack_up():
         pytest.skip("docker not available")
     if not os.environ.get("INFLUXDB3_ENTERPRISE_EMAIL"):
         pytest.skip("INFLUXDB3_ENTERPRISE_EMAIL not set")
-    subprocess.run(["docker", "compose", "up", "-d"], cwd=REPO_ROOT, check=True, capture_output=True)
+    subprocess.run(
+        ["docker", "compose", "up", "-d"], cwd=REPO_ROOT, check=True, capture_output=True
+    )
     try:
         deadline = time.time() + 300
         while time.time() < deadline:
@@ -43,7 +45,9 @@ def stack_up():
         time.sleep(30)  # let simulator + plugins do work
         yield
     finally:
-        subprocess.run(["docker", "compose", "down"], cwd=REPO_ROOT, check=False, capture_output=True)
+        subprocess.run(
+            ["docker", "compose", "down"], cwd=REPO_ROOT, check=False, capture_output=True
+        )
 
 
 def _query(sql: str) -> list[dict]:
@@ -57,7 +61,9 @@ def _query(sql: str) -> list[dict]:
 
 
 def test_simulator_writing_interface_counters(stack_up):
-    rows = _query("SELECT COUNT(*) AS n FROM interface_counters WHERE time > now() - INTERVAL '1 minute'")
+    rows = _query(
+        "SELECT COUNT(*) AS n FROM interface_counters WHERE time > now() - INTERVAL '1 minute'"
+    )
     assert int(rows[0]["n"]) > 0
 
 
@@ -72,14 +78,19 @@ def test_dvc_has_src_ips(stack_up):
 
 
 def test_fabric_health_being_written_by_schedule_plugin(stack_up):
-    rows = _query("SELECT COUNT(*) AS n FROM fabric_health WHERE time > now() - INTERVAL '30 seconds'")
+    rows = _query(
+        "SELECT COUNT(*) AS n FROM fabric_health WHERE time > now() - INTERVAL '30 seconds'"
+    )
     # 5s cadence × 30s × 4 layers = up to 24 rows; allow slack
     assert int(rows[0]["n"]) >= 6
 
 
 def test_top_talkers_endpoint_reachable(stack_up):
-    r = httpx.post(f"{INFLUX_URL}/api/v3/engine/top_talkers",
-                   json={"window_minutes": 5, "limit": 10}, timeout=10.0)
+    r = httpx.post(
+        f"{INFLUX_URL}/api/v3/engine/top_talkers",
+        json={"window_minutes": 5, "limit": 10},
+        timeout=10.0,
+    )
     assert r.status_code in (200, 401)
 
 

@@ -77,19 +77,28 @@ def process_request(influxdb3_local, query_parameters, request_headers, request_
 
     return {
         "src_ip": src_ip,
-        "sparkline": [{
-            "bucket": str(r.get("bucket", "")),
-            "bytes": int(r.get("bytes") or 0),
-            "packets": int(r.get("packets") or 0),
-        } for r in sparkline_rows],
-        "top_destinations": [{
-            "dst_ip": str(r.get("dst_ip", "")),
-            "bytes": int(r.get("bytes") or 0),
-        } for r in dst_rows],
-        "leaf_distribution": [{
-            "dst_switch": str(r.get("dst_switch", "")),
-            "bytes": int(r.get("bytes") or 0),
-        } for r in leaf_rows],
+        "sparkline": [
+            {
+                "bucket": str(r.get("bucket", "")),
+                "bytes": int(r.get("bytes") or 0),
+                "packets": int(r.get("packets") or 0),
+            }
+            for r in sparkline_rows
+        ],
+        "top_destinations": [
+            {
+                "dst_ip": str(r.get("dst_ip", "")),
+                "bytes": int(r.get("bytes") or 0),
+            }
+            for r in dst_rows
+        ],
+        "leaf_distribution": [
+            {
+                "dst_switch": str(r.get("dst_switch", "")),
+                "bytes": int(r.get("bytes") or 0),
+            }
+            for r in leaf_rows
+        ],
         "ecn_pct": ecn_pct,
         "generated_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }

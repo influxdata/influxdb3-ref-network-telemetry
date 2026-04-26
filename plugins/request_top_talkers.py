@@ -16,7 +16,6 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime
 
-
 MAX_LIMIT = 100
 
 
@@ -71,12 +70,15 @@ def process_request(influxdb3_local, query_parameters, request_headers, request_
                 best[s] = (b, d)
         top_dst_by_src = {s: v[1] for s, v in best.items()}
 
-    talkers = [{
-        "src_ip": str(r.get("src_ip", "")),
-        "bytes": int(r.get("bytes") or 0),
-        "packets": int(r.get("packets") or 0),
-        "top_dst": top_dst_by_src.get(str(r.get("src_ip", "")), ""),
-    } for r in rows]
+    talkers = [
+        {
+            "src_ip": str(r.get("src_ip", "")),
+            "bytes": int(r.get("bytes") or 0),
+            "packets": int(r.get("packets") or 0),
+            "top_dst": top_dst_by_src.get(str(r.get("src_ip", "")), ""),
+        }
+        for r in rows
+    ]
 
     return {
         "talkers": talkers,

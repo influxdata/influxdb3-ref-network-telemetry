@@ -54,9 +54,13 @@ def test_write_lines_round_robins_across_ingest_urls(monkeypatch, tmp_path):
 
 
 def test_write_lines_fallback_on_connection_error(monkeypatch, tmp_path):
-    mod, poster = _setup(monkeypatch, tmp_path, fail_urls={
-        "http://ingest-1:8181/api/v3/write_lp?db=nt&precision=nanosecond",
-    })
+    mod, poster = _setup(
+        monkeypatch,
+        tmp_path,
+        fail_urls={
+            "http://ingest-1:8181/api/v3/write_lp?db=nt&precision=nanosecond",
+        },
+    )
     mod.write_lines(["m1,t=1 v=1 1"])
     # First call to ingest-1 fails → fallback to ingest-2
     assert len(poster.calls) == 2
@@ -65,10 +69,14 @@ def test_write_lines_fallback_on_connection_error(monkeypatch, tmp_path):
 
 
 def test_write_lines_raises_when_all_targets_fail(monkeypatch, tmp_path):
-    mod, poster = _setup(monkeypatch, tmp_path, fail_urls={
-        "http://ingest-1:8181/api/v3/write_lp?db=nt&precision=nanosecond",
-        "http://ingest-2:8181/api/v3/write_lp?db=nt&precision=nanosecond",
-    })
+    mod, poster = _setup(
+        monkeypatch,
+        tmp_path,
+        fail_urls={
+            "http://ingest-1:8181/api/v3/write_lp?db=nt&precision=nanosecond",
+            "http://ingest-2:8181/api/v3/write_lp?db=nt&precision=nanosecond",
+        },
+    )
     with pytest.raises(ConnectionError):
         mod.write_lines(["m1,t=1 v=1 1"])
 
