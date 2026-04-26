@@ -151,30 +151,45 @@ ensure_plugin_packages() {
 ensure_triggers() {
     log "registering processing-engine triggers"
 
-    # Schedule triggers — every:5s, run on process node
+    # Drop any pre-existing triggers from prior runs that may have been
+    # created without a node-spec (default "all"). On a fresh volume this
+    # is a no-op; on a re-run it recreates triggers with the correct
+    # node-spec so they only execute on the intended node.
+    for t in fabric_health anomaly_detector top_talkers src_ip_detail; do
+        cli delete trigger "${t}" --database "${INFLUX_DB}" --force 2>/dev/null || true
+    done
+
+    # Schedule triggers — pinned to nt-process so they only execute there.
+    # Without --node-spec, every node with --plugin-dir tries to run the
+    # trigger and the ones that don't have httpx in their venv crash.
     idempotent "trigger fabric_health" create trigger \
         --database "${INFLUX_DB}" \
         --trigger-spec "every:5s" \
         --path "schedule_fabric_health.py" \
+        --node-spec "nodes:nt-process" \
         fabric_health
 
     idempotent "trigger anomaly_detector" create trigger \
         --database "${INFLUX_DB}" \
         --trigger-spec "every:5s" \
         --path "schedule_anomaly_detector.py" \
+        --node-spec "nodes:nt-process" \
         anomaly_detector
 
-    # Request triggers — run on query node
+    # Request triggers — pinned to nt-query (browser hits the query node's
+    # /api/v3/engine/* endpoint directly).
     idempotent "trigger top_talkers" create trigger \
         --database "${INFLUX_DB}" \
         --trigger-spec "request:top_talkers" \
         --path "request_top_talkers.py" \
+        --node-spec "nodes:nt-query" \
         top_talkers
 
     idempotent "trigger src_ip_detail" create trigger \
         --database "${INFLUX_DB}" \
         --trigger-spec "request:src_ip_detail" \
         --path "request_src_ip_detail.py" \
+        --node-spec "nodes:nt-query" \
         src_ip_detail
 
     for t in fabric_health anomaly_detector top_talkers src_ip_detail; do
