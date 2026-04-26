@@ -126,7 +126,38 @@ ensure_caches() {
 }
 
 ensure_triggers() {
-    log "no triggers yet (added in Task 17)"
+    log "registering processing-engine triggers"
+
+    # Schedule triggers — every:5s, run on process node
+    idempotent "trigger fabric_health" create trigger \
+        --database "${INFLUX_DB}" \
+        --trigger-spec "every:5s" \
+        --path "schedule_fabric_health.py" \
+        fabric_health
+
+    idempotent "trigger anomaly_detector" create trigger \
+        --database "${INFLUX_DB}" \
+        --trigger-spec "every:5s" \
+        --path "schedule_anomaly_detector.py" \
+        anomaly_detector
+
+    # Request triggers — run on query node
+    idempotent "trigger top_talkers" create trigger \
+        --database "${INFLUX_DB}" \
+        --trigger-spec "request:top_talkers" \
+        --path "request_top_talkers.py" \
+        top_talkers
+
+    idempotent "trigger src_ip_detail" create trigger \
+        --database "${INFLUX_DB}" \
+        --trigger-spec "request:src_ip_detail" \
+        --path "request_src_ip_detail.py" \
+        src_ip_detail
+
+    for t in fabric_health anomaly_detector top_talkers src_ip_detail; do
+        cli enable trigger "${t}" --database "${INFLUX_DB}" 2>/dev/null || \
+            log "trigger ${t} enable no-op"
+    done
 }
 
 main() {
