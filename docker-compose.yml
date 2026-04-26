@@ -269,6 +269,7 @@ services:
       context: .
       dockerfile: ui/Dockerfile
     container_name: nt-ui
+    profiles: ["ui"]
     depends_on:
       influxdb3-query:
         condition: service_healthy
