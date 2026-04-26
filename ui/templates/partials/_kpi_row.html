@@ -1,27 +1,27 @@
 <div class="kpi-row">
-  <div class="kpi-tile">
+  <div class="kpi-tile has-value">
     <div class="kpi-label">Ingress</div>
-    <div class="kpi-value">{{ "%.2f"|format(ingress_tbps) }} Tbps</div>
-    <div class="kpi-sub">spine layer, last 60 s</div>
+    <div class="kpi-value">{{ "%.2f"|format(ingress_tbps) }}<span class="unit">Tbps</span></div>
+    <div class="kpi-sub">spine layer · last 60 s</div>
   </div>
-  <div class="kpi-tile">
+  <div class="kpi-tile has-value">
     <div class="kpi-label">Egress</div>
-    <div class="kpi-value">{{ "%.2f"|format(egress_tbps) }} Tbps</div>
-    <div class="kpi-sub">spine layer, last 60 s</div>
+    <div class="kpi-value">{{ "%.2f"|format(egress_tbps) }}<span class="unit">Tbps</span></div>
+    <div class="kpi-sub">spine layer · last 60 s</div>
   </div>
-  <div class="kpi-tile">
-    <div class="kpi-label">95p latency</div>
-    <div class="kpi-value">{{ "%.1f"|format(p95_latency_us) }} µs</div>
-    <div class="kpi-sub">switch-pair RTT</div>
+  <div class="kpi-tile has-value">
+    <div class="kpi-label">P95 latency</div>
+    <div class="kpi-value">{{ "%.1f"|format(p95_latency_us) }}<span class="unit">µs</span></div>
+    <div class="kpi-sub">switch-pair RTT · 64 probes</div>
   </div>
-  <div class="kpi-tile">
+  <div class="kpi-tile has-value">
     <div class="kpi-label">Flows / min</div>
     <div class="kpi-value">{{ "{:,}".format(flows_last_minute) }}</div>
-    <div class="kpi-sub">last 60 s</div>
+    <div class="kpi-sub">sampled · last 60 s</div>
   </div>
-  <div class="kpi-tile">
+  <div class="kpi-tile has-value">
     <div class="kpi-label">ECN-marked</div>
-    <div class="kpi-value">{{ "%.3f"|format(ecn_pct) }}%</div>
-    <div class="kpi-sub">last 60 s</div>
+    <div class="kpi-value">{{ "%.3f"|format(ecn_pct) }}<span class="unit">%</span></div>
+    <div class="kpi-sub">of all packets · last 60 s</div>
   </div>
 </div>

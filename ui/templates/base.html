@@ -12,11 +12,22 @@
 <body>
   <header class="topbar">
     <div class="brand">
-      <span class="brand-mark">influxdb3-ref-network-telemetry</span>
-      <span class="brand-tag">data-center fabric · multi-node InfluxDB 3 Enterprise</span>
+      <span class="brand-glyph">i3</span>
+      <span class="brand-mark">influxdb3 <em>·</em> network telemetry</span>
+      <span class="brand-tag">data-center fabric reference architecture</span>
+    </div>
+    <div class="topbar-meta">
+      <span><span class="live-pulse"></span>live · 5s tick</span>
+      <span>cluster_id <strong style="color:var(--fg-mid)">nt</strong></span>
     </div>
   </header>
-  <main>{% block main %}{% endblock %}</main>
+  <div class="shell">
+    <main>{% block main %}{% endblock %}</main>
+    <footer class="footer">
+      <span>InfluxDB 3 Enterprise · 8×16 Clos · 5-node cluster · Python plugins · HTMX + uPlot</span>
+      <a href="https://github.com/influxdata/influxdb3-ref-network-telemetry" target="_blank" rel="noopener">github · reference architecture</a>
+    </footer>
+  </div>
   <script src="/static/app.js"></script>
 </body>
 </html>

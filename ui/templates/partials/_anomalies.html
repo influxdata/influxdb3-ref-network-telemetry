@@ -1,20 +1,30 @@
-<section class="panel">
-  <header class="panel-header"><h2>Active anomalies</h2></header>
-  <table class="anomalies">
-    <thead><tr><th>Time</th><th>Kind</th><th>Severity</th><th>Switch</th><th>Interface</th><th>Reason</th><th>Value</th></tr></thead>
+<section class="panel" id="anomalies-panel">
+  <header class="panel-header">
+    <h2>Active anomalies
+      <span class="h-meta">last 5 min · written by schedule_anomaly_detector</span>
+    </h2>
+    <span class="pattern-chip ptn-a">Pattern A · SQL via FastAPI</span>
+  </header>
+  <table class="data anomalies">
+    <thead>
+      <tr>
+        <th>Time</th><th>Kind</th><th>Severity</th>
+        <th>Switch</th><th>Interface</th><th>Reason</th><th class="num">Value</th>
+      </tr>
+    </thead>
     <tbody>
       {% for a in anomalies %}
       <tr class="sev-{{ a.severity }}">
-        <td>{{ a.time }}</td>
+        <td class="muted">{{ a.time }}</td>
         <td>{{ a.kind }}</td>
-        <td>{{ a.severity }}</td>
-        <td>{{ a.switch }}</td>
+        <td class="sev-cell">{{ a.severity }}</td>
+        <td class="ip">{{ a.switch }}</td>
         <td>{{ a.interface }}</td>
-        <td>{{ a.reason }}</td>
-        <td>{{ "%.3f"|format(a.value or 0.0) }}</td>
+        <td class="muted">{{ a.reason }}</td>
+        <td class="num">{{ "%.3f"|format(a.value or 0.0) }}</td>
       </tr>
       {% else %}
-      <tr><td colspan="7" class="empty">fabric is healthy — no active anomalies</td></tr>
+      <tr><td colspan="7" class="empty">fabric is healthy · no active anomalies</td></tr>
       {% endfor %}
     </tbody>
   </table>

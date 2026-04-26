@@ -1,6 +1,36 @@
 {% extends "base.html" %}
 {% block main %}
 
+{# ============================================================
+   Cluster strip — 5 InfluxDB nodes (ingest/ingest/query/compact/process)
+   ============================================================ #}
+<section class="cluster-strip" id="cluster-strip" data-poll-ms="{{ poll.cluster }}">
+  {% for n in cluster_nodes %}
+    <div class="node-tile" data-node="{{ n.id }}" data-role="{{ n.role }}">
+      <div class="node-tile-row">
+        <span class="node-id">{{ n.id }}</span>
+        <span class="node-role" data-role="{{ n.role }}">{{ n.role }}</span>
+      </div>
+      <div class="node-stat">
+        <span class="dot dot-stale"></span>
+        <span class="rtt">– ms</span>
+        {% if n.role == "process" %}
+          <span class="role-sub">schedule plugins · every:5s</span>
+        {% elif n.role == "query" %}
+          <span class="role-sub">request plugins · UI fetch</span>
+        {% elif n.role == "ingest" %}
+          <span class="role-sub">writes · round-robin</span>
+        {% elif n.role == "compact" %}
+          <span class="role-sub">background compaction</span>
+        {% endif %}
+      </div>
+    </div>
+  {% endfor %}
+</section>
+
+{# ============================================================
+   Fabric state banner + KPI row (SQL via FastAPI)
+   ============================================================ #}
 <div id="fabric-state"
      hx-get="/partials/fabric_state"
      hx-trigger="load, every {{ poll.kpi }}ms"
@@ -11,53 +41,178 @@
      hx-trigger="load, every {{ poll.kpi }}ms"
      hx-swap="innerHTML"></div>
 
-<section class="panel" id="throughput-panel"
-         data-throughput-poll-ms="{{ poll.throughput }}">
-  <header class="panel-header">
-    <h2>Fabric throughput (last 10 min)</h2>
-    <span class="panel-key">spine layer (solid blue) · leaf uplinks (dashed green) · leaf downlinks (dotted yellow)</span>
-  </header>
-  <div id="throughput-chart"></div>
-</section>
+{# ============================================================
+   Topology (left) | (Throughput / Top-N talkers stacked) (right)
+   ============================================================ #}
+<div class="row-topo-stack">
 
-<section class="panel" id="top-talkers-panel"
-         data-influx-url="{{ influx_public_url }}"
-         data-influx-token="{{ influx_token }}"
-         data-poll-ms="{{ poll.top_talkers }}">
-  <header class="panel-header">
-    <h2>Top-N talkers (last 5 min)</h2>
-    <span class="panel-badge">⚡ Processing Engine: <span id="talkers-latency">–</span> ms</span>
-  </header>
-  <div id="top-talkers-content">loading…</div>
-</section>
+  <section class="panel" id="topology-panel"
+           data-poll-ms="{{ poll.topology }}"
+           data-spines="{{ spines|length }}"
+           data-leaves="{{ leaves|length }}">
+    <header class="panel-header">
+      <h2>Fabric topology
+        <span class="h-meta">{{ spines|length }} spines × {{ leaves|length }} leaves · ~1024 interfaces</span>
+      </h2>
+      <span class="pattern-chip ptn-a">Pattern A · SQL via FastAPI</span>
+    </header>
+    <div class="topology-stage" id="topology-stage"></div>
+    <div class="topo-meta">
+      <span>BGP <strong id="topo-bgp">–/–</strong> sessions up</span>
+      <span>peak switch <strong id="topo-peak">–</strong></span>
+      <span>fabric load <strong id="topo-load">–</strong></span>
+      <span style="margin-left:auto">
+        <span class="swatch sw-ok"></span>healthy
+        <span class="swatch sw-warn" style="margin-left:14px"></span>&gt; 70% util
+        <span class="swatch sw-crit" style="margin-left:14px"></span>&gt; 90% util
+      </span>
+    </div>
+  </section>
 
-<section class="panel" id="search-panel"
+  <div class="stack-right">
+
+    <section class="panel" id="throughput-panel"
+             data-throughput-poll-ms="{{ poll.throughput }}">
+      <header class="panel-header">
+        <h2>Fabric throughput
+          <span class="h-meta">last 10 min · 15 s buckets</span>
+        </h2>
+        <span class="pattern-chip ptn-a">Pattern A · SQL via FastAPI</span>
+      </header>
+      <div id="throughput-chart"></div>
+      <div class="chart-legend">
+        <span class="lg-spine"><span class="swatch"></span>spine layer</span>
+        <span class="lg-uplink"><span class="swatch"></span>leaf uplinks</span>
+        <span class="lg-downlink"><span class="swatch"></span>leaf downlinks</span>
+      </div>
+    </section>
+
+    <section class="panel" id="top-talkers-panel"
+             data-influx-url="{{ influx_public_url }}"
+             data-influx-token="{{ influx_token }}"
+             data-poll-ms="{{ poll.top_talkers }}">
+      <header class="panel-header">
+        <h2>Top-N talkers
+          <span class="h-meta">last 5 min · by bytes</span>
+        </h2>
+        <div class="h-actions">
+          <span class="pattern-chip ptn-c">Pattern C · Request plugin</span>
+          <span class="latency-badge">PE<span class="v" id="talkers-latency">–</span>ms</span>
+        </div>
+      </header>
+      <div id="top-talkers-content">
+        <div class="empty">awaiting first response from request_top_talkers…</div>
+      </div>
+    </section>
+
+  </div>
+
+</div>
+
+{# ============================================================
+   Source detail panel — typeahead search (B) at top, request-plugin (C) drill-in below
+   ============================================================ #}
+<section class="panel" id="detail-panel"
          data-influx-url="{{ influx_public_url }}"
          data-influx-db="{{ influx_db }}"
          data-influx-token="{{ influx_token }}">
   <header class="panel-header">
-    <h2>Source IP search</h2>
-    <span class="panel-badge">⚡ DVC SQL: <span id="search-latency">–</span> ms</span>
+    <h2>Source-IP detail
+      <span class="h-meta">type a prefix to discover, click to drill in</span>
+    </h2>
+    <div class="h-actions">
+      <span class="pattern-chip ptn-b">B · DVC typeahead</span>
+      <span class="latency-badge">DVC<span class="v" id="search-latency">–</span>ms</span>
+      <span class="pattern-chip ptn-c">C · Request plugin</span>
+      <span class="latency-badge">PE<span class="v" id="detail-latency">–</span>ms</span>
+    </div>
   </header>
-  <input id="src-ip-search" type="text" placeholder="search by src_ip prefix… e.g. 10.4"
-         autocomplete="off" />
-  <div id="search-results"></div>
-</section>
 
-<section class="panel" id="detail-panel"
-         data-influx-url="{{ influx_public_url }}"
-         data-influx-token="{{ influx_token }}">
-  <header class="panel-header">
-    <h2>Selected IP detail</h2>
-    <span class="panel-badge">⚡ Processing Engine: <span id="detail-latency">–</span> ms</span>
-  </header>
+  <div class="search-wrap">
+    <input id="src-ip-search" type="text"
+           placeholder="search by src_ip prefix…  e.g.  10.4"
+           autocomplete="off" spellcheck="false" />
+    <div id="search-dropdown" class="search-dropdown" hidden></div>
+  </div>
+
   <div id="detail-content" class="detail-empty">
-    Select a source IP from the search above to drill in.
+    Type a source-IP prefix above (Pattern B · DVC, sub-ms) and click a result
+    to drill in (Pattern C · request_src_ip_detail plugin returns sparkline +
+    top destinations + leaf distribution in one round-trip).
   </div>
 </section>
 
-<div id="anomalies"
-     hx-get="/partials/anomalies"
-     hx-trigger="load, every {{ poll.anomalies }}ms"
-     hx-swap="innerHTML"></div>
+{# ============================================================
+   Anomalies + Plugin heartbeat row
+   ============================================================ #}
+<div class="row-anomalies">
+
+  <div id="anomalies"
+       hx-get="/partials/anomalies"
+       hx-trigger="load, every {{ poll.anomalies }}ms"
+       hx-swap="innerHTML"></div>
+
+  <section class="panel heartbeat-panel" id="heartbeat-panel">
+    <header class="panel-header">
+      <h2>Plugin heartbeat
+        <span class="h-meta">every:5s · cross-node write-back</span>
+      </h2>
+    </header>
+    <div class="hb-row" data-hb="fabric_health">
+      <span class="hb-pulse"></span>
+      <span class="hb-name">schedule_fabric_health
+        <span class="hb-spec">writes → fabric_health (24h retention)</span>
+      </span>
+      <span class="hb-time" id="hb-fabric-health">–</span>
+    </div>
+    <div class="hb-row" data-hb="anomaly_detector">
+      <span class="hb-pulse"></span>
+      <span class="hb-name">schedule_anomaly_detector
+        <span class="hb-spec">writes → anomalies via httpx</span>
+      </span>
+      <span class="hb-time" id="hb-anomaly">–</span>
+    </div>
+    <div class="hb-row" data-hb="ingest">
+      <span class="hb-pulse" style="background:var(--ptn-a); animation-name:pulse-cyan"></span>
+      <span class="hb-name">simulator → ingest (×2)
+        <span class="hb-spec">round-robined writes · ~10k pts/s</span>
+      </span>
+      <span class="hb-time" id="hb-ingest">–</span>
+    </div>
+  </section>
+
+</div>
+
+{# ============================================================
+   Pattern legend rail
+   ============================================================ #}
+<section class="pattern-rail">
+  <div class="pattern-card ptn-a">
+    <span class="pc-tag">Pattern A · cyan</span>
+    <span class="pc-title">SQL via FastAPI</span>
+    <span class="pc-flow">browser <span class="arrow">→</span> nt-ui:8080 <span class="arrow">→</span> nt-query:8181/api/v3/query_sql</span>
+    <span class="pc-used"><strong>Used by:</strong> banner, KPI row, throughput, topology, anomalies</span>
+  </div>
+  <div class="pattern-card ptn-b">
+    <span class="pc-tag">Pattern B · magenta</span>
+    <span class="pc-title">SQL direct from browser · DVC</span>
+    <span class="pc-flow">browser <span class="arrow">→</span> nt-query:8181/api/v3/query_sql <span class="arrow">→</span> distinct_cache()</span>
+    <span class="pc-used"><strong>Used by:</strong> source-IP discovery typeahead. Cache speed: sub-ms.</span>
+  </div>
+  <div class="pattern-card ptn-c">
+    <span class="pc-tag">Pattern C · amber</span>
+    <span class="pc-title">Request plugin</span>
+    <span class="pc-flow">browser <span class="arrow">→</span> nt-query:8181/api/v3/engine/&lt;name&gt; <span class="arrow">→</span> Python plugin</span>
+    <span class="pc-used"><strong>Used by:</strong> top-N talkers, source-IP detail. Composite payloads.</span>
+  </div>
+</section>
+
+<style>
+@keyframes pulse-cyan {
+  0%, 80% { box-shadow: 0 0 0 0 rgba(94, 193, 255, 0.5); }
+  90%      { box-shadow: 0 0 0 8px rgba(94, 193, 255, 0); }
+  100%     { box-shadow: 0 0 0 0 rgba(94, 193, 255, 0); }
+}
+</style>
+
 {% endblock %}
