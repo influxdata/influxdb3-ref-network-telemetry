@@ -1,0 +1,34 @@
+flowchart LR
+  subgraph Simulator["Simulator"]
+    SIM[Fabric tick<br/>~10k pts/s]
+  end
+
+  subgraph Cluster["InfluxDB 3 Enterprise cluster (shared influxdb-data volume)"]
+    direction TB
+    subgraph Ingest["Ingest tier"]
+      ING1[nt-ingest-1]
+      ING2[nt-ingest-2]
+    end
+    QRY[nt-query<br/>request plugins]
+    CMP[nt-compact<br/>background]
+    PRC[nt-process,query<br/>schedule plugins]
+  end
+
+  subgraph UI["UI"]
+    UIB[nt-ui<br/>FastAPI]
+    BRW[Browser]
+  end
+
+  SIM -- "round-robin writes" --> ING1
+  SIM -- "round-robin writes" --> ING2
+
+  PRC -- "httpx writeback" --> ING1
+  PRC -- "httpx writeback (fallback)" --> ING2
+
+  ING1 -.-> QRY
+  ING2 -.-> QRY
+
+  UIB -- "SQL via /partials/*" --> QRY
+  BRW -- "direct SQL (DVC typeahead)" --> QRY
+  BRW -- "POST /api/v3/engine/* (request plugins)" --> QRY
+  BRW -- "HTMX partials" --> UIB
