@@ -408,8 +408,11 @@ fi
 # ── wait for init to finish ───────────────────────────────────────────────
 step "Stack initialization"
 for n in nt-ingest-1 nt-ingest-2 nt-query nt-compact nt-process; do
+    # docker compose ps filters by service name (influxdb3-ingest-1) but
+    # we use container names (nt-ingest-1) everywhere else. docker inspect
+    # accepts container names and exposes the health field directly.
     spin_until "${n} healthy" \
-        "docker compose ps --format json $n 2>/dev/null | grep -q '\"Health\":\"healthy\"'" 180 \
+        "docker inspect --format '{{.State.Health.Status}}' $n 2>/dev/null | grep -q '^healthy$'" 180 \
         || { fail "${n} never became healthy"; docker logs --tail 30 ${n} 2>&1; exit 1; }
 done
 spin_until "influxdb3-init complete" \
