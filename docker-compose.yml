@@ -48,9 +48,17 @@ services:
         --mode ingest
         --object-store file
         --data-dir /var/lib/influxdb3
+        --plugin-dir /plugins
+        --virtual-env-location /var/lib/influxdb3/plugin-venv-ingest-1
         --admin-token-file /var/lib/influxdb3/.nt-operator-token
     volumes:
       - influxdb-data:/var/lib/influxdb3
+      # All five InfluxDB nodes need access to plugin files because the
+      # shared catalog has registered triggers and every node validates
+      # them at startup. Even ingest/compact nodes (which don't execute
+      # the plugins) need the files present and a per-node Python venv
+      # location, otherwise the engine panics on second-boot.
+      - ./plugins:/plugins:ro
     healthcheck:
       test: ["CMD-SHELL", "curl -s --max-time 2 -o /dev/null http://127.0.0.1:8181/health && test -s /var/lib/influxdb3/.nt-operator-token"]
       interval: 5s
@@ -79,9 +87,12 @@ services:
         --mode ingest
         --object-store file
         --data-dir /var/lib/influxdb3
+        --plugin-dir /plugins
+        --virtual-env-location /var/lib/influxdb3/plugin-venv-ingest-2
         --admin-token-file /var/lib/influxdb3/.nt-operator-token
     volumes:
       - influxdb-data:/var/lib/influxdb3
+      - ./plugins:/plugins:ro
     healthcheck:
       test: ["CMD-SHELL", "curl -s --max-time 2 -o /dev/null http://127.0.0.1:8181/health && test -s /var/lib/influxdb3/.nt-operator-token"]
       interval: 5s
@@ -152,9 +163,12 @@ services:
         --mode compact
         --object-store file
         --data-dir /var/lib/influxdb3
+        --plugin-dir /plugins
+        --virtual-env-location /var/lib/influxdb3/plugin-venv-compact
         --admin-token-file /var/lib/influxdb3/.nt-operator-token
     volumes:
       - influxdb-data:/var/lib/influxdb3
+      - ./plugins:/plugins:ro
     healthcheck:
       test: ["CMD-SHELL", "curl -s --max-time 2 -o /dev/null http://127.0.0.1:8181/health && test -s /var/lib/influxdb3/.nt-operator-token"]
       interval: 5s
