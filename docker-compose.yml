@@ -33,6 +33,13 @@ services:
     depends_on:
       token-bootstrap:
         condition: service_completed_successfully
+      # Wait for nt-query to validate the trial license against the
+      # license server first. Once it succeeds, the license is cached
+      # in the shared influxdb-data volume and every other node reads
+      # it from there — avoids the license-server 500s that happen
+      # when 5 nodes hit the API simultaneously on first boot.
+      influxdb3-query:
+        condition: service_healthy
     environment:
       INFLUXDB3_ENTERPRISE_LICENSE_EMAIL: ${INFLUXDB3_ENTERPRISE_EMAIL:?set INFLUXDB3_ENTERPRISE_EMAIL in .env}
       INFLUXDB3_ENTERPRISE_LICENSE_TYPE: ${INFLUXDB3_ENTERPRISE_LICENSE_TYPE:-trial}
@@ -72,6 +79,8 @@ services:
     depends_on:
       token-bootstrap:
         condition: service_completed_successfully
+      influxdb3-query:
+        condition: service_healthy   # see ingest-1 comment
     environment:
       INFLUXDB3_ENTERPRISE_LICENSE_EMAIL: ${INFLUXDB3_ENTERPRISE_EMAIL:?set INFLUXDB3_ENTERPRISE_EMAIL in .env}
       INFLUXDB3_ENTERPRISE_LICENSE_TYPE: ${INFLUXDB3_ENTERPRISE_LICENSE_TYPE:-trial}
@@ -148,6 +157,8 @@ services:
     depends_on:
       token-bootstrap:
         condition: service_completed_successfully
+      influxdb3-query:
+        condition: service_healthy   # see ingest-1 comment
     environment:
       INFLUXDB3_ENTERPRISE_LICENSE_EMAIL: ${INFLUXDB3_ENTERPRISE_EMAIL:?set INFLUXDB3_ENTERPRISE_EMAIL in .env}
       INFLUXDB3_ENTERPRISE_LICENSE_TYPE: ${INFLUXDB3_ENTERPRISE_LICENSE_TYPE:-trial}
