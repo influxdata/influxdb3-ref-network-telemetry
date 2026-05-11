@@ -196,10 +196,15 @@ timed_get_json() {
 }
 
 timed_post_json() {
+    # timed_post_json url body [max_lines]
+    # Mirrors timed_get_json's file-based truncation so a downstream
+    # `| head` doesn't SIGPIPE the function before its timing prints.
     local url="$1" body="$2"
-    local tok body_file
+    local max_lines="${3:-0}"
+    local tok body_file pretty_file
     tok=$(token)
     body_file=$(mktemp)
+    pretty_file=$(mktemp)
     local time_total
     time_total=$(curl -s -w '%{time_total}' \
         -o "$body_file" \
@@ -208,8 +213,15 @@ timed_post_json() {
         -X POST "$url" -d "$body")
     local ms
     ms=$(awk -v t="$time_total" 'BEGIN{printf "%.3f", t*1000}')
-    python3 -m json.tool < "$body_file" 2>/dev/null || cat "$body_file"
-    rm -f "$body_file"
+    if ! python3 -m json.tool < "$body_file" > "$pretty_file" 2>/dev/null; then
+        cp "$body_file" "$pretty_file"
+    fi
+    if [[ "$max_lines" -gt 0 ]]; then
+        head -n "$max_lines" "$pretty_file"
+    else
+        cat "$pretty_file"
+    fi
+    rm -f "$body_file" "$pretty_file"
     printf "${FG_TEXT}responded in ${BOLD}${FG_GREEN}%s ms${RESET}${FG_TEXT} ← same endpoint the browser's top-talkers panel hits${RESET}\n" "$ms"
 }
 
@@ -467,8 +479,7 @@ step "Calling the Request trigger (top_talkers — Python plugin on query node)"
 note "POST /api/v3/engine/top_talkers — same call the browser's top-talkers panel makes."
 cmd "curl -X POST http://localhost:8181/api/v3/engine/top_talkers -d '{\"window_minutes\":5,\"limit\":10}'"
 timed_post_json "http://localhost:8181/api/v3/engine/top_talkers" \
-    '{"window_minutes":5,"limit":10}' \
-    | head -40 \
+    '{"window_minutes":5,"limit":10}' 40 \
     | sed "s|^|${FG_GREY}│${RESET}  |"
 close_step
 
