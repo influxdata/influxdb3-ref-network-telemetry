@@ -1,6 +1,9 @@
 name: scenarios
 on:
   pull_request:
+permissions:
+  contents: read
+
 jobs:
   scenarios:
     runs-on: ubuntu-latest
